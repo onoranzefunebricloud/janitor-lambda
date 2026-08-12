@@ -1,4 +1,6 @@
 service: janitor-lambda
+frameworkVersion: "3"
+configValidationMode: error
 
 custom:
   stage: ${opt:stage, self:provider.stage}
@@ -7,23 +9,45 @@ custom:
 
 provider:
   name: aws
-  runtime: nodejs8.10
+  # Serverless Framework 3 validates up to Node.js 20. The generated
+  # CloudFormation runtime is overridden below to the supported Node.js 22.
+  runtime: nodejs20.x
   stage: dev
-  region: us-east-1
-  # if there's an override for the env, eg. custom.versions-prod
-  # then use it, otherwise use the versions-default setting
+  region: eu-central-1
   versionFunctions: ${self:custom.versions-${self:custom.stage}, self:custom.versions-default}
+  logRetentionInDays: 14
+  environment:
+    AWS_MAX_ATTEMPTS: "8"
+    AWS_RETRY_MODE: standard
+    REQUEST_INTERVAL_MS: "200"
+    RETAIN_UNALIASED_VERSIONS: "2"
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - lambda:DeleteFunction
+            - lambda:ListAliases
+            - lambda:ListFunctions
+            - lambda:ListVersionsByFunction
+          Resource: "*"
 
-  iamRoleStatements:
-    - Effect: Allow
-      Action:
-        - "lambda:DeleteFunction"
-        - "lambda:List*"
-      Resource: "*"
+package:
+  patterns:
+    - "!__tests__/**"
+    - "!docs/**"
 
 functions:
   clean:
     handler: functions/clean.handler
-    timeout: 60
+    memorySize: 256
+    reservedConcurrency: 1
+    timeout: 900
     events:
-      - schedule: rate(1 hour)
+      - schedule: rate(6 hours)
+
+resources:
+  extensions:
+    CleanLambdaFunction:
+      Properties:
+        Runtime: nodejs22.x
